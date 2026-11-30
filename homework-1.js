@@ -12,16 +12,37 @@ function ticketPrice(category) {
 }
 
 function maxTickets(budget, price) {
-  if (price <= 0 || !Number.isFinite(budget)) {
+  if (!Number.isSafeInteger(price) || price <= 0
+      || (typeof budget !== 'bigint' && !Number.isFinite(budget))) {
     return 0;
   }
 
-  let count = 0;
-  while (budget >= price) {
-    budget -= price;
-    count++;
+  const useBigInt = typeof budget === 'bigint' || budget > Number.MAX_SAFE_INTEGER;
+  const ticket = useBigInt ? BigInt(price) : price;
+  const one = useBigInt ? 1n : 1;
+  let remaining = useBigInt ? BigInt(budget) : budget;
+  let count = useBigInt ? 0n : 0;
+
+  while (remaining >= ticket) {
+    // Удваиваем пачку, пока она помещается в оставшийся бюджет.
+    let cost = ticket;
+    let tickets = one;
+    while (cost + cost <= remaining) {
+      cost += cost;
+      tickets += tickets;
+    }
+    remaining -= cost;
+    count += tickets;
   }
   return count;
+}
+
+function parseBudget(input) {
+  const value = Number(input);
+  if (!Number.isSafeInteger(value) && /^[+-]?\d+$/.test(input.trim())) {
+    return BigInt(input);
+  }
+  return value;
 }
 
 function printTicketResult(category, budget) {
@@ -78,10 +99,10 @@ async function main() {
   // Один итератор сохраняет ответы, даже если весь ввод подан сразу.
   const lines = rl[Symbol.asyncIterator]();
 
-  async function readNumber(prompt) {
+  async function readNumber(prompt, parse = Number) {
     process.stdout.write(prompt);
     const { value, done } = await lines.next();
-    return done ? undefined : Number(value);
+    return done ? undefined : parse(value);
   }
 
   try {
@@ -95,7 +116,7 @@ async function main() {
       case 1: {
         const category = await readNumber('Категория билета: ');
         if (category === undefined) return;
-        const budget = await readNumber('Бюджет: ');
+        const budget = await readNumber('Бюджет: ', parseBudget);
         if (budget !== undefined) printTicketResult(category, budget);
         break;
       }
